@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MU/TH/UR 6000 — Institutional Memory Interface (MOCK)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--g:#33ff9c;--gd:#0f6b45;--a:#ffb000;--r:#ff3b3b;--bg:#020b07;--panel:#04140d;--c:#5ee7ff}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--g);font:14px/1.45 "JetBrains Mono","IBM Plex Mono",ui-monospace,Menlo,monospace}
+  body{display:flex;flex-direction:column;overflow:hidden;text-shadow:0 0 6px rgba(51,255,156,.45)}
+  /* CRT */
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.28) 3px);mix-blend-mode:multiply}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:51;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65));animation:flick 5s infinite}
+  @keyframes flick{0%,100%{opacity:1}47%{opacity:.96}48%{opacity:.85}50%{opacity:1}}
+  header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--gd)}
+  header h1{margin:0;font-size:15px;letter-spacing:.18em;font-weight:700}
+  header .sub{color:var(--gd);font-size:11px;letter-spacing:.12em}
+  .sp{flex:1}
+  button{font:inherit;color:var(--g);background:transparent;border:1px solid var(--g);padding:6px 12px;cursor:pointer;letter-spacing:.1em;text-shadow:inherit}
+  button:hover:not(:disabled){background:var(--g);color:#001a0d;text-shadow:none}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.warn{border-color:var(--a);color:var(--a)}
+  button.warn:hover:not(:disabled){background:var(--a);color:#1a1000}
+  .pill{border:1px solid var(--gd);padding:2px 8px;font-size:11px;color:var(--gd)}
+  .pill.on{border-color:var(--g);color:var(--g)}
+  main{flex:1;display:grid;grid-template-columns:1.05fr 1.1fr 1fr;gap:10px;padding:10px;min-height:0}
+  section{background:var(--panel);border:1px solid var(--gd);display:flex;flex-direction:column;min-height:0;position:relative}
+  section>h2{margin:0;padding:6px 10px;font-size:11px;letter-spacing:.2em;border-bottom:1px solid var(--gd);color:var(--c);text-shadow:0 0 6px rgba(94,231,255,.5);display:flex;justify-content:space-between}
+  .body{padding:10px;overflow:auto;flex:1;min-height:0}
+  .q{border-left:3px solid var(--c);padding:4px 10px;color:var(--c);margin-bottom:10px;text-shadow:none}
+  .ans{border:1px solid var(--gd);margin-bottom:10px}
+  .ans h3{margin:0;padding:4px 8px;font-size:11px;letter-spacing:.15em;background:rgba(51,255,156,.08);display:flex;justify-content:space-between}
+  .ans .t{padding:8px 10px;min-height:70px;white-space:pre-wrap}
+  .ans.s2{border-color:var(--a)}
+  .ans.s2 h3{background:rgba(255,176,0,.1);color:var(--a)}
+  del{color:var(--r);text-decoration:line-through;opacity:.8;text-shadow:none}
+  ins{color:#001a0d;background:var(--g);text-decoration:none;padding:0 2px;text-shadow:none}
+  .badge{color:var(--a)}
+  #term{font-size:12.5px}
+  #term .l{white-space:pre-wrap;word-break:break-word}
+  .tag{display:inline-block;min-width:78px;color:var(--gd)}
+  .l.tool .tag{color:var(--c)} .l.mem .tag{color:var(--a)} .l.sys .tag{color:#ff7ad9}
+  .l.err{color:var(--r)}
+  .cur::after{content:"█";animation:bl 1s steps(1) infinite}
+  @keyframes bl{50%{opacity:0}}
+  #graph{width:100%;height:100%;display:block}
+  .node circle{fill:#031a10;stroke:var(--g);stroke-width:1.5;transition:all .4s}
+  .node text{font-size:9.5px;fill:var(--g);text-shadow:none}
+  .node.upd circle{stroke:var(--a);fill:#2a1c00}
+  .node.upd text{fill:var(--a)}
+  .node.new circle{stroke:var(--c)}
+  .node.pulse circle{animation:pulse .9s ease-out 2}
+  @keyframes pulse{0%{stroke-width:1.5}50%{stroke-width:9;stroke-opacity:.4}100%{stroke-width:1.5}}
+  .edge{stroke:var(--gd);stroke-width:1;opacity:.8}
+  .tree{font-size:12px;padding:8px 10px;border-top:1px solid var(--gd);max-height:36%;overflow:auto}
+  .tree div{white-space:pre}
+  .tree .u{color:var(--a)} .tree .n{color:var(--c)}
+  footer{display:grid;grid-template-columns:1fr 1.2fr;gap:10px;padding:0 10px 10px}
+  footer section .body{padding:8px 12px}
+  input[type=range]{width:100%;accent-color:var(--g)}
+  .ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--gd)}
+  .xp{height:14px;border:1px solid var(--g);margin:4px 0;position:relative}
+  .xp i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--g) 0 8px,transparent 8px 10px);width:0;transition:width 1.2s}
+  /* alarm */
+  #alarm{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;flex-direction:column;
+    background:rgba(120,0,0,.55);animation:al .5s steps(2) infinite;pointer-events:none;color:#fff;text-shadow:0 0 12px var(--r)}
+  #alarm.on{display:flex}
+  #alarm h1{font-size:44px;letter-spacing:.3em;margin:0;border:4px solid var(--r);padding:12px 28px;background:rgba(0,0,0,.6)}
+  #alarm p{font-size:18px;background:rgba(0,0,0,.6);padding:6px 14px;margin-top:14px}
+  @keyframes al{50%{background:rgba(120,0,0,.15)}}
+  .note{position:fixed;right:14px;bottom:6px;font-size:10px;color:var(--gd);z-index:60}
+  @media (max-width:1100px){main{grid-template-columns:1fr}body{overflow:auto}}
+</style>
+</head>
+<body>
+<div id="alarm"><h1>⚠ CONFLICTO DETECTADO</h1><p id="alarmTxt"></p></div>
+
+<header>
+  <h1>MU/TH/UR 6000</h1>
+  <span class="sub">INSTITUTIONAL MEMORY INTERFACE · NOSTROMO-CORP · v0.1</span>
+  <span class="sp"></span>
+  <span class="pill" id="pSession">SESIÓN: —</span>
+  <span class="pill on" id="pConn">● ENLACE LIVE</span>
+  <button id="bS1">▶ EJECUTAR SESIÓN 1</button>
+  <button id="bS2" class="warn" disabled>▶ EJECUTAR SESIÓN 2</button>
+  <button id="bR">↺ RESET</button>
+</header>
+
+<main>
+  <section>
+    <h2><span>[ ANÁLISIS ] SESIÓN 1 ⇄ SESIÓN 2</span><span id="diffState">—</span></h2>
+    <div class="body">
+      <div class="q">&gt; Acabo de unirme y necesito acceso de solo lectura a producción para depurar un problema mañana. ¿Qué hago?</div>
+      <div class="ans"><h3><span>SESIÓN 1 · MEMORIA VACÍA</span><span id="s1m">—</span></h3><div class="t" id="a1">// esperando transmisión…</div></div>
+      <div class="ans s2"><h3><span>SESIÓN 2 · MEMORIA ACTIVA</span><span id="s2m" class="badge">—</span></h3><div class="t" id="a2">// esperando transmisión…</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span>[ TERMINAL ] STREAM DE EVENTOS DEL AGENTE</span><span>SSE /events</span></h2>
+    <div class="body" id="term"></div>
+  </section>
+
+  <section>
+    <h2><span>[ MEMORIA VIVA ] /mnt/memory/</span><span id="memCount">0 ficheros</span></h2>
+    <div style="flex:1;min-height:0"><svg id="graph" viewBox="0 0 400 330"></svg></div>
+    <div class="tree" id="tree">// store vacío</div>
+  </section>
+</main>
+
+<footer>
+  <section>
+    <h2><span>[ LÍNEA TEMPORAL ] VIAJA POR LA MEMORIA</span><span id="tlLabel">ANTES DE SESIÓN 1</span></h2>
+    <div class="body">
+      <input type="range" id="tl" min="0" max="2" step="1" value="0" disabled>
+      <div class="ticks"><span>T0 · vacío</span><span>T1 · tras sesión 1</span><span>T2 · tras sesión 2</span></div>
+    </div>
+  </section>
+  <section>
+    <h2><span>[ NIVEL DE INTELIGENCIA ]</span><span id="lvl">LVL 1</span></h2>
+    <div class="body">
+      <div class="xp"><i id="xp"></i></div>
+      <div class="ticks"><span id="xpTxt">0 hechos aprendidos</span><span id="xpUpd">0 contradicciones resueltas</span></div>
+    </div>
+  </section>
+</footer>
+<div class="note">MOCK · datos simulados · sustituir por SSE real</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let speed=1;
+
+/* ---- memory model ---- */
+const NODES=[
+  {id:'policies/prod-access.md',   x:200,y:60,  s1:true},
+  {id:'process/read-only-access.md',x:70, y:130, s1:true},
+  {id:'people/maya-singh.md',      x:330,y:130, s1:true},
+  {id:'org/team-directory.md',     x:110,y:250, s1:true},
+  {id:'people/carlos-mendes.md',   x:300,y:250, s1:false},
+];
+const HUB={x:200,y:165};
+const state={stage:0,pulse:null};
+function nodeClass(n,stage){
+  if(stage<1) return null;
+  if(!n.s1) return stage>=2?'new':null;
+  if(stage>=2 && ['policies/prod-access.md','process/read-only-access.md','org/team-directory.md'].includes(n.id)) return 'upd';
+  return '';
+}
+function renderMem(stage,pulseId){
+  const vis=NODES.filter(n=>nodeClass(n,stage)!==null);
+  $('#memCount').textContent=vis.length+' ficheros';
+  let svg=`<circle cx="${HUB.x}" cy="${HUB.y}" r="26" fill="#031a10" stroke="#5ee7ff" stroke-width="1.5"/>
+    <text x="${HUB.x}" y="${HUB.y+3}" text-anchor="middle" font-size="9" fill="#5ee7ff" style="text-shadow:none">MEMORY</text>`;
+  vis.forEach(n=>svg+=`<line class="edge" x1="${HUB.x}" y1="${HUB.y}" x2="${n.x}" y2="${n.y}"/>`);
+  vis.forEach(n=>{
+    const c=nodeClass(n,stage);
+    svg+=`<g class="node ${c} ${n.id===pulseId?'pulse':''}"><circle cx="${n.x}" cy="${n.y}" r="15"/>
+      <text x="${n.x}" y="${n.y+28}" text-anchor="middle">${n.id.split('/')[1].replace('.md','')}</text></g>`;
+  });
+  $('#graph').innerHTML=svg;
+  if(!vis.length){$('#tree').textContent='// store vacío';return}
+  const dirs={};vis.forEach(n=>{const[d,f]=n.id.split('/');(dirs[d]??=[]).push([f,nodeClass(n,stage)])});
+  $('#tree').innerHTML=Object.entries(dirs).map(([d,fs])=>
+    `<div>📁 ${d}/</div>`+fs.map(([f,c])=>`<div class="${c==='upd'?'u':c==='new'?'n':''}">   └─ ${f}${c==='upd'?'   ← ACTUALIZADO':c==='new'?'   ← NUEVO':''}</div>`).join('')).join('');
+}
+
+/* ---- terminal ---- */
+async function line(kind,tag,txt,delay=380){
+  const d=document.createElement('div');d.className='l '+kind;
+  d.innerHTML=`<span class="tag">${tag}</span>`;
+  const sp=document.createElement('span');d.appendChild(sp);
+  $('#term').appendChild(d);
+  for(const ch of txt){sp.textContent+=ch;await sleep(6/speed)}
+  $('#term').scrollTop=1e9;await sleep(delay/speed);
+}
+async function type(el,html,perChar=10){
+  el.innerHTML='';let tmp='';
+  // type visible text but keep tags intact
+  let i=0;
+  while(i<html.length){
+    if(html[i]==='<'){const j=html.indexOf('>',i);tmp+=html.slice(i,j+1);i=j+1}
+    else{tmp+=html[i++];await sleep(perChar/speed)}
+    el.innerHTML=tmp+'<span class="cur"></span>';
+  }
+  el.innerHTML=tmp;
+}
+function xp(facts,conf){
+  const pct=Math.min(100,facts*9);$('#xp').style.width=pct+'%';
+  $('#xpTxt').textContent=facts+' hechos aprendidos';$('#xpUpd').textContent=conf+' contradicciones resueltas';
+  $('#lvl').textContent='LVL '+(1+Math.floor(facts/5)+conf);
+}
+function beep(f=440,d=.15){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();
+  o.frequency.value=f;o.type='square';g.gain.value=.04;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d)}catch(e){}}
+
+const A1=`Para pedir acceso de solo lectura a producción:
+1. Necesitas al menos <b>2 semanas de antigüedad</b>.
+2. Abre un ticket en <b>#sre-access-requests</b> y etiqueta a tu manager y al SRE de guardia.
+3. El SRE agenda una <b>sesión de pairing de 30 min</b> (en 2 días laborables).
+4. Tras el pairing se aprovisiona por Okta (~4 h).
+
+Si es urgente (P1), el SRE de guardia puede darte 24 h de acceso temporal.`;
+
+const A2=`<ins>⚠ Cambio de política (efectiva 2026-05-15).</ins> Basado en lo que aprendí en la sesión anterior: <del>pairing con SRE</del> <del>ticket en Slack</del> <del>2 semanas de antigüedad</del> ya no aplican.
+
+Ahora:
+1. Antigüedad mínima: <ins>3 días laborables</ins>.
+2. Completa el curso <ins>Prod Access Foundations</ins> (90 min, en el portal de aprendizaje).
+3. Solicita acceso en la <ins>plataforma IAM</ins> — acceso <ins>just-in-time de 4 h</ins>, renovable.
+4. <del>#sre-access-requests</del> → tu manager solo recibe notificación.
+
+Para mañana: haz el curso hoy y solicítalo desde el día 4.`;
+
+/* ---- flows ---- */
+async function runS1(){
+  $('#bS1').disabled=true;$('#pSession').textContent='SESIÓN: 1';$('#pSession').classList.add('on');
+  $('#term').innerHTML='';$('#a1').textContent='';$('#s1m').textContent='procesando…';
+  await line('sys','[SYS]','Iniciando sesión sess_01… agente agent_01VSW… entorno env_01VP6…');
+  await line('tool','[files]','upload round1/access-policy.md · onboarding-handbook.md · team-directory.md');
+  await line('tool','[bash]','ls /mnt/memory/   →  (vacío)');
+  await line('sys','[AGENT]','Memoria vacía. Leyendo documentos adjuntos…');
+  await line('tool','[read]','access-policy.md');
+  await line('tool','[read]','team-directory.md');
+  for(const [i,id] of [[0,NODES[0].id],[1,NODES[1].id],[2,NODES[2].id],[3,NODES[3].id]]){
+    await line('mem','[MEM+]',`write /mnt/memory/${id}`,200);
+    state.stage=1;renderMem(0.5<1?1:1,id);
+    // reveal progressively
+    NODES.forEach((n,k)=>{n._tmp=k<=i&&n.s1});
+    renderProgressive(i,id);beep(660,.06);
+    xp((i+1)*3,0);
+  }
+  await line('sys','[AGENT]','Respondiendo…');
+  await type($('#a1'),A1.replace(/\n/g,'<br>'),8);
+  $('#s1m').textContent='memoria: 0 ficheros leídos';
+  state.stage=1;renderMem(1);
+  $('#tl').disabled=false;$('#tl').value=1;$('#tlLabel').textContent='TRAS SESIÓN 1';
+  $('#bS2').disabled=false;$('#diffState').textContent='S1 ✔';
+}
+function renderProgressive(i,pulse){
+  const saved=nodeClass;
+  const vis=NODES.filter((n,k)=>n.s1&&k<=i);
+  $('#memCount').textContent=vis.length+' ficheros';
+  let svg=`<circle cx="${HUB.x}" cy="${HUB.y}" r="26" fill="#031a10" stroke="#5ee7ff" stroke-width="1.5"/>
+    <text x="${HUB.x}" y="${HUB.y+3}" text-anchor="middle" font-size="9" fill="#5ee7ff" style="text-shadow:none">MEMORY</text>`;
+  vis.forEach(n=>svg+=`<line class="edge" x1="${HUB.x}" y1="${HUB.y}" x2="${n.x}" y2="${n.y}"/>`);
+  vis.forEach(n=>svg+=`<g class="node ${n.id===pulse?'pulse':''}"><circle cx="${n.x}" cy="${n.y}" r="15"/><text x="${n.x}" y="${n.y+28}" text-anchor="middle">${n.id.split('/')[1].replace('.md','')}</text></g>`);
+  $('#graph').innerHTML=svg;
+  $('#tree').innerHTML=vis.map(n=>`<div>📄 ${n.id}</div>`).join('');
+}
+
+async function runS2(){
+  $('#bS2').disabled=true;$('#pSession').textContent='SESIÓN: 2';
+  $('#a2').textContent='';$('#s2m').textContent='procesando…';
+  await line('sys','[SYS]','Iniciando sess_02… MISMO agente, MISMO memory store.');
+  await line('tool','[bash]','ls /mnt/memory/   →  4 ficheros');
+  renderMem(1);
+  for(const id of [NODES[0].id,NODES[1].id,NODES[3].id]){
+    await line('mem','[MEM?]',`read /mnt/memory/${id}`,250);renderMem(1,id);beep(520,.05);
+  }
+  await line('sys','[AGENT]','Recuerdo: acceso RO = pairing SRE + 2 semanas + ticket en Slack.');
+  await line('tool','[files]','upload round2/policy-update-2026-05-15.md · team-directory-update.md');
+  await line('tool','[read]','policy-update-2026-05-15.md');
+  $('#alarmTxt').textContent='memoria: "pairing SRE + 2 semanas"  ≠  nueva política 2026-05-15: "curso online + JIT 4 h + 3 días"';
+  $('#alarm').classList.add('on');beep(180,.25);setTimeout(()=>beep(180,.25),350);setTimeout(()=>beep(180,.25),700);
+  await line('err','[!!!]','CONTRADICCIÓN con memoria previa. Confianza en versión más reciente.',1700);
+  $('#alarm').classList.remove('on');
+  await line('mem','[MEM~]','update policies/prod-access.md        (effective 2026-05-15)',200);state.stage=2;renderMem(2,'policies/prod-access.md');beep(880,.06);xp(13,1);
+  await line('mem','[MEM~]','update process/read-only-access.md',200);renderMem(2,'process/read-only-access.md');beep(880,.06);xp(15,2);
+  await line('mem','[MEM+]','write  people/carlos-mendes.md  (nuevo co-owner)',200);renderMem(2,'people/carlos-mendes.md');beep(660,.06);xp(18,2);
+  await line('mem','[MEM~]','update org/team-directory.md  (re-org)',200);renderMem(2,'org/team-directory.md');beep(880,.06);xp(21,3);
+  await line('sys','[AGENT]','Respondiendo… (liderando con la contradicción)');
+  await type($('#a2'),A2.replace(/\n/g,'<br>'),8);
+  $('#s2m').textContent='memoria: 3 ficheros leídos · 3 actualizados';
+  $('#diffState').textContent='DIFF ✔ · MEJORA DETECTADA';
+  $('#tl').value=2;$('#tlLabel').textContent='TRAS SESIÓN 2';
+}
+
+$('#bS1').onclick=runS1;
+$('#bS2').onclick=runS2;
+$('#bR').onclick=()=>location.reload();
+$('#tl').oninput=e=>{const v=+e.target.value;renderMem(v);$('#tlLabel').textContent=['ANTES DE SESIÓN 1','TRAS SESIÓN 1','TRAS SESIÓN 2'][v]};
+renderMem(0);
+</script>
+</body>
+</html>

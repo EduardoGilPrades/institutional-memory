@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MU/TH/UR 6000 — Institutional Memory Interface </title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--g:#33ff9c;--gd:#0f6b45;--a:#ffb000;--r:#ff3b3b;--bg:#020b07;--panel:#04140d;--c:#5ee7ff}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--g);font:14px/1.45 "JetBrains Mono","IBM Plex Mono",ui-monospace,Menlo,monospace}
+  body{display:flex;flex-direction:column;overflow:hidden;text-shadow:0 0 6px rgba(51,255,156,.45)}
+  /* CRT */
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.28) 3px);mix-blend-mode:multiply}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:51;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65));animation:flick 5s infinite}
+  @keyframes flick{0%,100%{opacity:1}47%{opacity:.96}48%{opacity:.85}50%{opacity:1}}
+  header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--gd)}
+  header h1{margin:0;font-size:15px;letter-spacing:.18em;font-weight:700}
+  header .sub{color:var(--gd);font-size:11px;letter-spacing:.12em}
+  .sp{flex:1}
+  button{font:inherit;color:var(--g);background:transparent;border:1px solid var(--g);padding:6px 12px;cursor:pointer;letter-spacing:.1em;text-shadow:inherit}
+  button:hover:not(:disabled){background:var(--g);color:#001a0d;text-shadow:none}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.warn{border-color:var(--a);color:var(--a)}
+  button.warn:hover:not(:disabled){background:var(--a);color:#1a1000}
+  .pill{border:1px solid var(--gd);padding:2px 8px;font-size:11px;color:var(--gd)}
+  .pill.on{border-color:var(--g);color:var(--g)}
+  main{flex:1;display:grid;grid-template-columns:1.05fr 1.1fr 1fr;gap:10px;padding:10px;min-height:0}
+  section{background:var(--panel);border:1px solid var(--gd);display:flex;flex-direction:column;min-height:0;position:relative}
+  section>h2{margin:0;padding:6px 10px;font-size:11px;letter-spacing:.2em;border-bottom:1px solid var(--gd);color:var(--c);text-shadow:0 0 6px rgba(94,231,255,.5);display:flex;justify-content:space-between}
+  .body{padding:10px;overflow:auto;flex:1;min-height:0}
+  .q{border-left:3px solid var(--c);padding:4px 10px;color:var(--c);margin-bottom:10px;text-shadow:none}
+  .ans{border:1px solid var(--gd);margin-bottom:10px}
+  .ans h3{margin:0;padding:4px 8px;font-size:11px;letter-spacing:.15em;background:rgba(51,255,156,.08);display:flex;justify-content:space-between}
+  .ans .t{padding:8px 10px;min-height:70px;white-space:pre-wrap}
+  .ans.s2{border-color:var(--a)}
+  .ans.s2 h3{background:rgba(255,176,0,.1);color:var(--a)}
+  del{color:var(--r);text-decoration:line-through;opacity:.8;text-shadow:none}
+  ins{color:#001a0d;background:var(--g);text-decoration:none;padding:0 2px;text-shadow:none}
+  .badge{color:var(--a)}
+  #term{font-size:12.5px}
+  #term .l{white-space:pre-wrap;word-break:break-word}
+  .tag{display:inline-block;min-width:78px;color:var(--gd)}
+  .l.tool .tag{color:var(--c)} .l.mem .tag{color:var(--a)} .l.sys .tag{color:#ff7ad9}
+  .l.err{color:var(--r)}
+  .cur::after{content:"█";animation:bl 1s steps(1) infinite}
+  @keyframes bl{50%{opacity:0}}
+  #graph{width:100%;height:100%;display:block}
+  .node circle{fill:#031a10;stroke:var(--g);stroke-width:1.5;transition:all .4s}
+  .node text{font-size:9.5px;fill:var(--g);text-shadow:none}
+  .node.upd circle{stroke:var(--a);fill:#2a1c00}
+  .node.upd text{fill:var(--a)}
+  .node.new circle{stroke:var(--c)}
+  .node.pulse circle{animation:pulse .9s ease-out 2}
+  @keyframes pulse{0%{stroke-width:1.5}50%{stroke-width:9;stroke-opacity:.4}100%{stroke-width:1.5}}
+  .edge{stroke:var(--gd);stroke-width:1;opacity:.8}
+  .tree{font-size:12px;padding:8px 10px;border-top:1px solid var(--gd);max-height:36%;overflow:auto}
+  .tree div{white-space:pre}
+  .tree .u{color:var(--a)} .tree .n{color:var(--c)}
+  footer{display:grid;grid-template-columns:1fr 1.2fr;gap:10px;padding:0 10px 10px}
+  footer section .body{padding:8px 12px}
+  input[type=range]{width:100%;accent-color:var(--g)}
+  .ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--gd)}
+  .xp{height:14px;border:1px solid var(--g);margin:4px 0;position:relative}
+  .xp i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--g) 0 8px,transparent 8px 10px);width:0;transition:width 1.2s}
+  /* alarm */
+  #alarm{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;flex-direction:column;
+    background:rgba(120,0,0,.55);animation:al .5s steps(2) infinite;pointer-events:none;color:#fff;text-shadow:0 0 12px var(--r)}
+  #alarm.on{display:flex}
+  #alarm h1{font-size:44px;letter-spacing:.3em;margin:0;border:4px solid var(--r);padding:12px 28px;background:rgba(0,0,0,.6)}
+  #alarm p{font-size:18px;background:rgba(0,0,0,.6);padding:6px 14px;margin-top:14px}
+  @keyframes al{50%{background:rgba(120,0,0,.15)}}
+  .note{position:fixed;right:14px;bottom:6px;font-size:10px;color:var(--gd);z-index:60}
+  @media (max-width:1100px){main{grid-template-columns:1fr}body{overflow:auto}}
+</style>
+</head>
+<body>
+<div id="alarm"><h1>⚠ CONFLICTO DETECTADO</h1><p id="alarmTxt"></p></div>
+
+<header>
+  <h1>MU/TH/UR 6000</h1>
+  <span class="sub">INSTITUTIONAL MEMORY INTERFACE · NOSTROMO-CORP · LIVE</span>
+  <span class="sp"></span>
+  <span class="pill" id="pSession">SESIÓN: —</span>
+  <span class="pill" id="pConn">○ SIN ENLACE</span>
+  <button id="bS1">▶ EJECUTAR SESIÓN 1</button>
+  <button id="bS2" class="warn" disabled>▶ EJECUTAR SESIÓN 2</button>
+  <button id="bR">↺ RESET</button>
+</header>
+
+<main>
+  <section>
+    <h2><span>[ ANÁLISIS ] SESIÓN 1 ⇄ SESIÓN 2</span><span id="diffState">—</span></h2>
+    <div class="body">
+      <div class="q" id="question">&gt; …</div>
+      <div class="ans"><h3><span>SESIÓN 1 · MEMORIA VACÍA</span><span id="s1m">—</span></h3><div class="t" id="a1">// esperando transmisión…</div></div>
+      <div class="ans s2"><h3><span>SESIÓN 2 · MEMORIA ACTIVA</span><span id="s2m" class="badge">—</span></h3><div class="t" id="a2">// esperando transmisión…</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span>[ TERMINAL ] STREAM DE EVENTOS DEL AGENTE</span><span>SSE /events</span></h2>
+    <div class="body" id="term"></div>
+  </section>
+
+  <section>
+    <h2><span>[ MEMORIA VIVA ] /mnt/memory/</span><span id="memCount">0 ficheros</span></h2>
+    <div style="flex:1;min-height:0"><svg id="graph" viewBox="0 0 400 330"></svg></div>
+    <div class="tree" id="tree">// store vacío</div>
+  </section>
+</main>
+
+<footer>
+  <section>
+    <h2><span>[ LÍNEA TEMPORAL ] VIAJA POR LA MEMORIA</span><span id="tlLabel">ANTES DE SESIÓN 1</span></h2>
+    <div class="body">
+      <input type="range" id="tl" min="0" max="2" step="1" value="0" disabled>
+      <div class="ticks"><span>T0 · vacío</span><span>T1 · tras sesión 1</span><span>T2 · tras sesión 2</span></div>
+    </div>
+  </section>
+  <section>
+    <h2><span>[ NIVEL DE INTELIGENCIA ]</span><span id="lvl">LVL 1</span></h2>
+    <div class="body">
+      <div class="xp"><i id="xp"></i></div>
+      <div class="ticks"><span id="xpTxt">0 hechos aprendidos</span><span id="xpUpd">0 ficheros reescritos</span></div>
+    </div>
+  </section>
+</footer>
+
+
+<script>
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+function beep(f=440,d=.15){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();
+  o.frequency.value=f;o.type='square';g.gain.value=.04;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d)}catch(e){}}
+
+/* ---------------- state ---------------- */
+const S={files:[],snaps:{0:[]},answers:{1:'',2:''},running:false,done:new Set(),pulse:null,stage:0};
+const base=p=>p.split('/').pop().replace('.md','');
+
+/* ---------------- memory graph ---------------- */
+const HUB={x:200,y:165};
+function render(files,pulsePath){
+  $('#memCount').textContent=files.length+' ficheros';
+  const R=files.length>5?112:100;
+  let svg=`<circle cx="${HUB.x}" cy="${HUB.y}" r="26" fill="#031a10" stroke="#5ee7ff" stroke-width="1.5"/>
+    <text x="${HUB.x}" y="${HUB.y+3}" text-anchor="middle" font-size="9" fill="#5ee7ff" style="text-shadow:none">MEMORY</text>`;
+  const pos=files.map((f,i)=>{const a=-Math.PI/2+i*2*Math.PI/Math.max(files.length,1);return{f,x:HUB.x+R*1.25*Math.cos(a),y:HUB.y+R*Math.sin(a)}});
+  pos.forEach(p=>svg+=`<line class="edge" x1="${HUB.x}" y1="${HUB.y}" x2="${p.x}" y2="${p.y}"/>`);
+  pos.forEach(({f,x,y})=>{
+    const c=f.status==='updated'?'upd':f.status==='new'?'new':'';
+    const pu=pulsePath&&(f.path===pulsePath||pulsePath.endsWith(f.path))?'pulse':'';
+    svg+=`<g class="node ${c} ${pu}"><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${y+28}" text-anchor="middle">${esc(base(f.path))}</text></g>`});
+  $('#graph').innerHTML=svg;
+  $('#tree').innerHTML=files.length?files.map(f=>{
+    const c=f.status==='updated'?'u':f.status==='new'?'n':'';
+    return `<div class="${c}">📄 ${esc(f.path)}  (${f.chars})${f.status==='updated'?'   ← ACTUALIZADO':f.status==='new'?'   ← NUEVO':''}</div>`}).join(''):'// store vacío';
+  const chars=files.reduce((a,f)=>a+f.chars,0),upd=files.filter(f=>f.status==='updated').length;
+  $('#xp').style.width=Math.min(100,chars/60)+'%';
+  $('#xpTxt').textContent=chars+' caracteres de memoria';
+  $('#xpUpd').textContent=upd+' ficheros reescritos';
+  $('#lvl').textContent='LVL '+(1+Math.floor(chars/1500)+upd);
+}
+
+/* ---------------- terminal (queued so events type out in order) ---------------- */
+const q=[];let busy=false;
+function line(kind,tag,txt){q.push({kind,tag,txt});if(!busy)drain()}
+async function drain(){busy=true;
+  while(q.length){const {kind,tag,txt}=q.shift();
+    const d=document.createElement('div');d.className='l '+kind;
+    d.innerHTML=`<span class="tag">[${esc(tag)}]</span>`;const sp=document.createElement('span');d.appendChild(sp);
+    $('#term').appendChild(d);
+    const step=q.length>6?0:4;
+    for(const ch of txt){sp.textContent+=ch;if(step)await sleep(step)}
+    $('#term').scrollTop=1e9;await sleep(q.length>6?10:60)}
+  busy=false}
+
+/* ---------------- answers + diff ---------------- */
+function showAns(n){$('#a'+n).innerHTML=md(S.answers[n]||'// esperando transmisión…')}
+function words(t){return new Set((t.toLowerCase().match(/[\p{L}\p{N}_#@.-]{4,}/gu)||[]))}
+function diffRender(){
+  const w1=words(S.answers[1]),w2=words(S.answers[2]);
+  const mark=(t,other,tag)=>esc(t).replace(/[\p{L}\p{N}_#@.-]{4,}/gu,w=>other.has(w.toLowerCase())?w:`<${tag}>${w}</${tag}>`)
+    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+  $('#a1').innerHTML=mark(S.answers[1],w2,'del');
+  $('#a2').innerHTML=mark(S.answers[2],w1,'ins');
+  $('#diffState').textContent='DIFF ✔ · rojo = ya no aparece · verde = nuevo';
+}
+
+/* ---------------- controls ---------------- */
+function setButtons(){
+  $('#bS1').disabled=S.running;
+  $('#bS2').disabled=S.running||!(S.done.has(1)||S.files.length>0);
+  $('#bR').disabled=S.running;
+}
+async function post(u){const r=await fetch(u,{method:'POST'});if(!r.ok){const e=await r.json().catch(()=>({}));
+  const m=r.status===409&&/running/i.test(e.detail||'')?'Hay una sesión en curso en el servidor. Espera a que termine (el botón se reactivará solo).':(e.detail||r.statusText);
+  line('err','ERR',m);await syncState()}return r.ok}
+$('#bS1').onclick=()=>post('/api/run/1');
+$('#bS2').onclick=()=>post('/api/run/2');
+$('#bR').onclick=async()=>{if(await post('/api/reset')){location.reload()}};
+$('#tl').oninput=e=>{const v=+e.target.value;S.stage=v;render(S.snaps[v]||[]);
+  $('#tlLabel').textContent=['ANTES DE SESIÓN 1','TRAS SESIÓN 1','TRAS SESIÓN 2'][v]};
+
+/* ---------------- SSE ---------------- */
+function onEvent(ev){
+  switch(ev.type){
+    case 'session':
+      if(ev.phase==='start'){
+        S.running=true;$('#pSession').textContent='SESIÓN: '+ev.n;$('#pSession').classList.add('on');
+        S.answers[ev.n]='';$('#a'+ev.n).textContent='';$('#s'+ev.n+'m').textContent='procesando…';
+        line('sys','SYS',`memoria al arrancar: ${ev.memory_before} ficheros`);
+      }else{
+        S.running=false;S.done.add(ev.n);
+        $('#s'+ev.n+'m').textContent=`leyó ${ev.stats.reads} · nuevos ${ev.stats.new} · reescritos ${ev.stats.updated}`;
+        S.snaps[ev.n]=S.files;$('#tl').disabled=false;$('#tl').max=2;
+        if(ev.n===1){$('#tl').value=1;S.stage=1;$('#tlLabel').textContent='TRAS SESIÓN 1';$('#diffState').textContent='S1 ✔'}
+        else{$('#tl').value=2;S.stage=2;$('#tlLabel').textContent='TRAS SESIÓN 2';diffRender()}
+        line('sys','SYS','sesión '+ev.n+' terminada');
+      }
+      setButtons();break;
+    case 'log': line(ev.kind,ev.tag||ev.kind.toUpperCase(),ev.text);break;
+    case 'mem_op': {
+      const t={read:'MEM?',write:'MEM+',edit:'MEM~',str_replace:'MEM~'}[ev.op]||'MEM';
+      line('mem',t,`${ev.op}  ${ev.path}`);S.pulse=ev.path;render(S.files,ev.path);beep(ev.op==='read'?520:880,.05);break}
+    case 'alarm':
+      $('#alarmTxt').textContent=ev.text+' · '+ev.path;$('#alarm').classList.add('on');
+      beep(180,.25);setTimeout(()=>beep(180,.25),350);setTimeout(()=>beep(180,.25),700);
+      line('err','!!!','CONFLICTO: memoria previa reescrita → '+ev.path);
+      setTimeout(()=>$('#alarm').classList.remove('on'),2200);break;
+    case 'answer': S.answers[ev.n]=(S.answers[ev.n]?S.answers[ev.n]+'\n\n':'')+ev.text;showAns(ev.n);break;
+    case 'memory': S.files=ev.files;if(S.stage===(S.done.size?Math.max(...S.done):0)||S.running){render(S.files,S.pulse)}break;
+    case 'error': line('err','ERR',ev.text);S.running=false;setButtons();break;
+  }
+}
+function connect(){
+  const es=new EventSource('/events');
+  es.onopen=()=>{$('#pConn').textContent='● ENLACE LIVE';$('#pConn').classList.add('on');syncState()};
+  es.onerror=()=>{$('#pConn').textContent='○ SIN ENLACE';$('#pConn').classList.remove('on')};
+  es.onmessage=m=>onEvent(JSON.parse(m.data));
+}
+async function syncState(){
+  try{const st=await (await fetch('/api/state')).json();
+    S.running=st.running;st.done.forEach(n=>S.done.add(n));
+    if(!S.running&&!S.files.length&&st.memory_now.length){S.files=st.memory_now}
+    $('#pSession').textContent=S.running?'SESIÓN EN CURSO…':($('#pSession').textContent.startsWith('SESIÓN EN')?'SESIÓN: —':$('#pSession').textContent);
+    setButtons()}catch(e){}
+}
+setInterval(syncState,3000);
+(async()=>{
+  const st=await (await fetch('/api/state')).json();
+  $('#question').textContent='> '+st.question;
+  S.files=st.memory_now;S.running=st.running;st.done.forEach(n=>S.done.add(n));
+  for(const n of [1,2]) if(st.answers[n]){S.answers[n]=st.answers[n];showAns(n)}
+  render(S.files);setButtons();connect();
+})();
+</script>
+</body>
+</html>
