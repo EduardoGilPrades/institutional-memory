@@ -11,3 +11,4 @@ __pycache__/
 .environment_id
 .memory_store_id
 outputs/
+.agent_ids.json

@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 sys.path.insert(0, str(ROOT))
 
+from create_agent import SYSTEM_PROMPT  # noqa: E402
 from run_session_1 import TEST_QUESTION, load_docs_as_context  # noqa: E402
 
 UI_DIR = ROOT / "ui"
@@ -36,6 +37,52 @@ client = Anthropic()
 
 def _id(name: str) -> str:
     return (ROOT / name).read_text().strip()
+
+
+# ------------------------------------------------------------ models / prices --
+# USD per 1M tokens (first-party list prices). `cr` = cache-read price. Cache writes
+# are priced at 1.25x input (5 min TTL) / 2x input (1 h TTL). Haiku 5.5 and Sonnet 4.6
+# cache-read prices are the standard 0.1x of input (not separately listed).
+# Haiku 5.5 is cheaper only for prompts <= 100K tokens; ours are far below that.
+MODELS: dict[str, dict] = {
+    "claude-sonnet-4-6": {"label": "Sonnet 4.6", "inp": 3.00, "out": 15.00, "cr": 0.30, "default": True},
+    "claude-haiku-5-5": {"label": "Haiku 5.5", "inp": 0.10, "out": 0.50, "cr": 0.01},
+    "claude-sonnet-5-5": {"label": "Sonnet 5.5", "inp": 2.00, "out": 10.00, "cr": 0.10},
+    "claude-opus-5-5": {"label": "Opus 5.5", "inp": 4.00, "out": 20.00, "cr": 0.20},
+    "claude-fable-5-2": {"label": "Fable 5.2", "inp": 8.00, "out": 40.00, "cr": 0.20},
+}
+DEFAULT_MODEL = next(k for k, v in MODELS.items() if v.get("default"))
+AGENT_IDS_FILE = ROOT / ".agent_ids.json"
+
+
+def agent_for(model: str) -> str:
+    """The default model reuses the agent create_agent.py made; others are created
+    on first use (one agent per model, same system prompt/tools) and cached on disk."""
+    if model == DEFAULT_MODEL:
+        return _id(".agent_id")
+    cache = json.loads(AGENT_IDS_FILE.read_text()) if AGENT_IDS_FILE.exists() else {}
+    if model not in cache:
+        agent = client.beta.agents.create(
+            name=f"Institutional Memory Agent ({model})",
+            model=model,
+            system=SYSTEM_PROMPT,
+            tools=[{"type": "agent_toolset_20260401"}],
+            metadata={"hackathon": "partner-basecamp-2026", "track": "memory-agent"},
+        )
+        cache[model] = agent.id
+        AGENT_IDS_FILE.write_text(json.dumps(cache))
+    return cache[model]
+
+
+def cost_usd(model: str, u: dict) -> float:
+    m = MODELS[model]
+    return (
+        u["input"] * m["inp"]
+        + u["output"] * m["out"]
+        + u["cache_read"] * m["cr"]
+        + u["cache_write_5m"] * m["inp"] * 1.25
+        + u["cache_write_1h"] * m["inp"] * 2.0
+    ) / 1_000_000
 
 
 # ---------------------------------------------------------------- event bus --
@@ -60,6 +107,7 @@ run_lock = threading.Lock()
 run_state = {"running": False, "done": set()}   # which sessions completed
 snapshots: dict[int, list[dict]] = {0: []}      # T0 empty, T1 after S1, T2 after S2
 answers: dict[int, str] = {}
+runs: list[dict] = []                           # one entry per finished execution (tokens + cost)
 
 
 # ------------------------------------------------------------ memory access --
@@ -132,17 +180,18 @@ def poll_memory(stop: threading.Event, baseline: dict[str, str]) -> None:
             bus.emit("memory", files=[{k: v for k, v in f.items() if k != "content"} for f in files])
 
 
-def run_session(n: int) -> None:
+def run_session(n: int, model: str) -> None:
     try:
-        agent_id, env_id, store_id = _id(".agent_id"), _id(".environment_id"), _id(".memory_store_id")
+        env_id, store_id = _id(".environment_id"), _id(".memory_store_id")
+        agent_id = agent_for(model)
         before = read_memory()
         baseline = {f["path"]: f["hash"] for f in before}
-        bus.emit("session", n=n, phase="start", memory_before=len(before))
-        bus.emit("log", kind="sys", text=f"Sesión {n} · agente {agent_id[:14]}… · memory store {store_id[:18]}…")
+        bus.emit("session", n=n, phase="start", memory_before=len(before), model=model)
+        bus.emit("log", kind="sys", code="session_info", n=n, agent=agent_id[:14], store=store_id[:18])
         bus.emit("memory", files=[{k: v for k, v in f.items() if k != "content"} for f in mark(before, baseline)])
 
         for p in sorted(DOCS[n].glob("*.md")):
-            bus.emit("log", kind="tool", tag="files", text=f"adjuntando {p.name}")
+            bus.emit("log", kind="tool", tag="files", code="attach", file=p.name)
 
         session = client.beta.sessions.create(
             agent=agent_id,
@@ -165,6 +214,7 @@ def run_session(n: int) -> None:
         threading.Thread(target=poll_memory, args=(stop, baseline), daemon=True).start()
         text_parts: list[str] = []
         read_paths: set[str] = set()
+        acc = {"input": 0, "output": 0, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0}
         alarmed = False
         try:
             with client.beta.sessions.events.stream(session.id) as stream:
@@ -191,10 +241,16 @@ def run_session(n: int) -> None:
                             known = any(rel.endswith(p) or p.endswith(rel) for p in baseline)
                             if op in ("write", "edit", "str_replace") and known and n > 1 and not alarmed:
                                 alarmed = True
-                                bus.emit("alarm", path=target,
-                                         text="La memoria previa está siendo reescrita con información nueva")
+                                bus.emit("alarm", path=target)
                         else:
                             bus.emit("log", kind="tool", tag=name, text=target[:140] or name)
+                    elif ev.type == "span.model_request_end":
+                        mu = ev.model_usage
+                        acc["input"] += mu.input_tokens
+                        acc["output"] += mu.output_tokens
+                        acc["cache_read"] += mu.cache_read_input_tokens
+                        acc["cache_write_5m"] += mu.cache_creation_input_tokens  # TTL not split per request
+                        bus.emit("usage_tick", n=n, model=model, **acc, cost=cost_usd(model, acc))
                     elif ev.type == "session.status_idle":
                         break
         finally:
@@ -206,6 +262,28 @@ def run_session(n: int) -> None:
         answers[n] = "".join(text_parts)
         run_state["done"].add(n)
         bus.emit("memory", files=[{k: v for k, v in f.items() if k != "content"} for f in marked])
+        # authoritative totals from the session itself; fall back to the streamed per-request sums
+        final_u, list_cost, active = dict(acc), None, None
+        try:
+            su = client.beta.sessions.retrieve(session.id).usage
+            if su is not None and su.input_tokens is not None:
+                cc = su.cache_creation
+                final_u = {
+                    "input": su.input_tokens or 0,
+                    "output": su.output_tokens or 0,
+                    "cache_read": su.cache_read_input_tokens or 0,
+                    "cache_write_5m": (cc.ephemeral_5m_input_tokens or 0) if cc else 0,
+                    "cache_write_1h": (cc.ephemeral_1h_input_tokens or 0) if cc else 0,
+                }
+                if su.list_cost is not None:
+                    list_cost = int(su.list_cost.amount) / 100  # minor units (cents) -> USD
+                active = su.active_seconds
+        except Exception:
+            pass
+        run_rec = {"n": n, "model": model, **final_u, "cost": cost_usd(model, final_u),
+                   "list_cost": list_cost, "active_seconds": active}
+        runs.append(run_rec)
+        bus.emit("usage", **run_rec)
         bus.emit("session", n=n, phase="done",
                  stats={"files": len(final), "new": sum(f["status"] == "new" for f in marked),
                         "updated": sum(f["status"] == "updated" for f in marked),
@@ -228,6 +306,9 @@ def state():
     return {
         "question": TEST_QUESTION,
         "memory_now": now,
+        "runs": runs,
+        "models": MODELS,
+        "default_model": DEFAULT_MODEL,
         "running": run_state["running"],
         "done": sorted(run_state["done"]),
         "answers": answers,
@@ -244,7 +325,10 @@ def memory_file(path: str):
 
 
 @app.post("/api/run/{n}")
-def run(n: int):
+def run(n: int, model: str | None = None):
+    model = model or DEFAULT_MODEL
+    if model not in MODELS:
+        raise HTTPException(400, f"unknown model {model}")
     if n not in (1, 2):
         raise HTTPException(400, "n must be 1 or 2")
     if n == 2 and 1 not in run_state["done"] and not read_memory():
@@ -253,7 +337,7 @@ def run(n: int):
         if run_state["running"]:
             raise HTTPException(409, "A session is already running")
         run_state["running"] = True
-    threading.Thread(target=run_session, args=(n,), daemon=True).start()
+    threading.Thread(target=run_session, args=(n, model), daemon=True).start()
     return {"started": n}
 
 
@@ -269,10 +353,11 @@ def reset():
     (ROOT / ".memory_store_id").write_text(store.id)
     bus.reset()
     answers.clear()
+    runs.clear()
     snapshots.clear()
     snapshots[0] = []
     run_state["done"].clear()
-    bus.emit("log", kind="sys", text=f"Nuevo memory store {store.id}")
+    bus.emit("log", kind="sys", code="new_store", id=store.id)
     return {"memory_store_id": store.id}
 
 
