@@ -86,6 +86,43 @@
   table.cost tr.tot td{border-top:1px solid var(--gd);color:var(--c);font-weight:700}
   table.cost td small{color:var(--gd);display:block;font-size:9.5px;text-align:right}
   .costnote{font-size:10px;color:var(--gd);margin-top:6px}
+  .docs{border:1px solid var(--gd);margin-bottom:10px}
+  .docs h3{margin:0;padding:4px 8px;font-size:11px;letter-spacing:.15em;background:rgba(94,231,255,.07);color:var(--c);display:flex;justify-content:space-between;text-shadow:none}
+  .docs h3 small{color:var(--gd);letter-spacing:.05em;font-size:10px}
+  .drop{display:block;margin:8px;padding:10px;border:1px dashed var(--gd);text-align:center;cursor:pointer;color:var(--gd);transition:all .2s}
+  .drop:hover,.drop.over{border-color:var(--g);color:var(--g);background:rgba(51,255,156,.06)}
+  #upList{padding:0 8px 6px;font-size:12px}
+  #upList .f{display:flex;align-items:center;gap:8px;padding:2px 0}
+  #upList .f .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #upList .f .m{color:var(--gd);font-size:10.5px}
+  #upList .f .x{padding:0 6px;border-color:var(--gd);color:var(--gd);line-height:1.3}
+  #upList input{accent-color:var(--g)}
+  #flow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--gd);background:rgba(51,255,156,.03);position:relative}
+  #flow .steps{display:flex;gap:6px;flex-wrap:wrap}
+  .step{padding:3px 10px;border:1px solid var(--gd);color:var(--gd);font-size:11px;letter-spacing:.12em;transition:all .3s}
+  .step.done{border-color:var(--g);color:var(--g)}
+  .step.done::before{content:"✔ "}
+  .step.active{border-color:var(--a);color:var(--a);background:rgba(255,176,0,.12);animation:stepPulse 1s ease-in-out infinite}
+  .step.active::before{content:"▶ "}
+  @keyframes stepPulse{50%{box-shadow:0 0 12px rgba(255,176,0,.6)}}
+  #flow .now{flex:1;min-width:260px;display:flex;align-items:center;gap:8px;font-size:13px}
+  #flow .now #now{color:var(--g)}
+  #flow.run .now #now{color:var(--a);text-shadow:0 0 6px rgba(255,176,0,.5)}
+  #think{color:var(--c);text-shadow:none}
+  #think::after{content:"";animation:dots 1.2s steps(4) infinite}
+  @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+  .spin{width:11px;height:11px;border:2px solid var(--gd);border-top-color:transparent;border-radius:50%;display:none}
+  #flow.run .spin{display:inline-block;border-color:var(--a);border-top-color:transparent;animation:rot .8s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  #elapsed{font-size:13px;color:var(--c);text-shadow:none;min-width:64px;text-align:right}
+  #flow .bar{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden;opacity:0}
+  #flow.run .bar{opacity:1}
+  #flow .bar::after{content:"";position:absolute;inset:0;width:30%;background:linear-gradient(90deg,transparent,var(--a),transparent);animation:slide 1.4s linear infinite}
+  @keyframes slide{from{left:-30%}to{left:100%}}
+  .ans.writing{border-color:var(--a);box-shadow:0 0 14px rgba(255,176,0,.25)}
+  .ans.writing h3::after{content:"● ESCRIBIENDO";color:var(--a);animation:stepPulse 1s infinite}
+  body.en .ans.writing h3::after{content:"● WRITING"}
+  .l.latest{background:rgba(255,176,0,.09);border-left:2px solid var(--a);padding-left:4px}
   .lang{display:flex}
   .lang button{padding:4px 9px;border-color:var(--gd);color:var(--gd);letter-spacing:.08em}
   .lang button+button{border-left:none}
@@ -109,11 +146,28 @@
   <button id="bR">↺ RESET</button>
 </header>
 
+<div id="flow">
+  <div class="steps">
+    <span class="step" data-ph="upload" data-i18n="st_upload">UPLOAD DOCS</span>
+    <span class="step" data-ph="memory" data-i18n="st_memory">READ MEMORY</span>
+    <span class="step" data-ph="docs" data-i18n="st_docs">READ DOCUMENTS</span>
+    <span class="step" data-ph="update" data-i18n="st_update">UPDATE MEMORY</span>
+    <span class="step" data-ph="answer" data-i18n="st_answer">WRITE ANSWER</span>
+  </div>
+  <div class="now"><span class="spin"></span><span id="now" data-i18n="now_idle">Idle — press RUN SESSION 1</span><span id="think" hidden data-i18n="think">· the agent is thinking</span></div>
+  <span id="elapsed">⏱ 0:00</span>
+  <div class="bar"></div>
+</div>
 <main>
   <section>
     <h2><span data-i18n="p_analysis">[ ANALYSIS ] SESSION 1 ⇄ SESSION 2</span><span id="diffState">—</span></h2>
     <div class="body">
       <div class="q" id="question">&gt; …</div>
+      <div class="docs">
+        <h3><span data-i18n="docs_title">DOCUMENTS · FILES API</span><small data-i18n="docs_hint">tick = attach to the next session</small></h3>
+        <label class="drop" id="drop"><input type="file" id="fileIn" multiple hidden accept=".md,.txt,.csv,.json,.yaml,.yml,.log,.pdf"><span data-i18n="drop">+ Drop files here or click to upload</span></label>
+        <div id="upList"></div>
+      </div>
       <div class="ans"><h3><span data-i18n="ans1">SESSION 1 · EMPTY MEMORY</span><span id="s1m">—</span></h3><div class="t" id="a1" data-i18n="ph">// awaiting transmission…</div></div>
       <div class="ans s2"><h3><span data-i18n="ans2">SESSION 2 · ACTIVE MEMORY</span><span id="s2m" class="badge">—</span></h3><div class="t" id="a2" data-i18n="ph">// awaiting transmission…</div></div>
     </div>
@@ -176,7 +230,7 @@ const I18N={
   t0:'T0 · empty',t1:'T1 · after session 1',t2:'T2 · after session 2',
   p_lvl:'[ INTELLIGENCE LEVEL ]',xp_chars:'{n} characters of memory',xp_upd:'{n} files rewritten',
   diff_s1:'S1 ✔',diff_done:'DIFF ✔ · red = no longer appears · green = new',
-  session_info:'session {n} · agent {agent}… · memory store {store}…',attach:'attaching {file}',new_store:'new memory store {id}',
+  session_info:'session {n} · agent {agent}… · memory store {store}…',attach:'mounting {file} · Files API',new_store:'new memory store {id}',
   mem_before:'memory at start: {n} files',session_end:'session {n} finished',
   alarm_title:'⚠ CONFLICT DETECTED',alarm_txt:'Previous memory is being rewritten with new information · {path}',
   alarm_term:'CONFLICT: previous memory rewritten → {path}',
@@ -184,7 +238,14 @@ const I18N={
   model:'MODEL',p_cost:'[ TOKENS & COST ] PER EXECUTION',th_run:'RUN',th_model:'MODEL',th_in:'IN',th_out:'OUT',th_cache:'CACHE',th_cost:'COST',
   total:'TOTAL',cost_empty:'// no executions yet',
   cost_note:'Estimated from list prices (USD / 1M tokens): input + output + cache. "API" = list cost reported by the platform, when available. Session runtime is not included.',
-  cost_total_hdr:'{n} runs · {cost}',run_row:'S{n}'},
+  cost_total_hdr:'{n} runs · {cost}',run_row:'S{n}',
+  docs_title:'DOCUMENTS · FILES API',docs_hint:'tick = attach to the next session',drop:'+ Drop files here or click to upload',
+  uploading:'uploading {name}…',up_fail:'Upload failed: {msg}',used_in:'used in {s}',up_delete:'Remove',
+  docs_note:'Sample documents for each session are also sent through the Files API automatically.',
+  st_upload:'UPLOAD DOCS',st_memory:'READ MEMORY',st_docs:'READ DOCUMENTS',st_update:'UPDATE MEMORY',st_answer:'WRITE ANSWER',
+  now_idle:'Idle — press RUN SESSION 1',now_start:'Starting the session…',now_upload:'Uploading and mounting {file}',
+  now_memory:'Checking memory: {path}',now_docs:'Reading document: {path}',now_update:'Updating memory: {path}',
+  now_answer:'Writing the answer…',now_done:'Finished',think:'· the agent is thinking'},
  es:{title:'MU/TH/UR 6000 — Interfaz de Memoria Institucional',
   sub:'INTERFAZ DE MEMORIA INSTITUCIONAL · NOSTROMO-CORP · EN VIVO',
   run1:'▶ EJECUTAR SESIÓN 1',run2:'▶ EJECUTAR SESIÓN 2',
@@ -198,7 +259,7 @@ const I18N={
   t0:'T0 · vacío',t1:'T1 · tras sesión 1',t2:'T2 · tras sesión 2',
   p_lvl:'[ NIVEL DE INTELIGENCIA ]',xp_chars:'{n} caracteres de memoria',xp_upd:'{n} ficheros reescritos',
   diff_s1:'S1 ✔',diff_done:'DIFF ✔ · rojo = ya no aparece · verde = nuevo',
-  session_info:'sesión {n} · agente {agent}… · memory store {store}…',attach:'adjuntando {file}',new_store:'nuevo memory store {id}',
+  session_info:'sesión {n} · agente {agent}… · memory store {store}…',attach:'montando {file} · Files API',new_store:'nuevo memory store {id}',
   mem_before:'memoria al arrancar: {n} ficheros',session_end:'sesión {n} terminada',
   alarm_title:'⚠ CONFLICTO DETECTADO',alarm_txt:'La memoria previa está siendo reescrita con información nueva · {path}',
   alarm_term:'CONFLICTO: memoria previa reescrita → {path}',
@@ -206,7 +267,14 @@ const I18N={
   model:'MODELO',p_cost:'[ TOKENS Y COSTE ] POR EJECUCIÓN',th_run:'EJEC.',th_model:'MODELO',th_in:'ENTRADA',th_out:'SALIDA',th_cache:'CACHÉ',th_cost:'COSTE',
   total:'TOTAL',cost_empty:'// aún no hay ejecuciones',
   cost_note:'Estimado con precios de lista (USD / 1M tokens): entrada + salida + caché. "API" = coste de lista que informa la plataforma, si está disponible. No incluye el tiempo de ejecución de la sesión.',
-  cost_total_hdr:'{n} ejecuciones · {cost}',run_row:'S{n}'}
+  cost_total_hdr:'{n} ejecuciones · {cost}',run_row:'S{n}',
+  docs_title:'DOCUMENTOS · FILES API',docs_hint:'marcado = se adjunta a la próxima sesión',drop:'+ Suelta ficheros aquí o haz clic para subir',
+  uploading:'subiendo {name}…',up_fail:'Error al subir: {msg}',used_in:'usado en {s}',up_delete:'Quitar',
+  docs_note:'Los documentos de ejemplo de cada sesión también se envían automáticamente por la Files API.',
+  st_upload:'SUBIR DOCUMENTOS',st_memory:'LEER MEMORIA',st_docs:'LEER DOCUMENTOS',st_update:'ACTUALIZAR MEMORIA',st_answer:'REDACTAR RESPUESTA',
+  now_idle:'En reposo — pulsa EJECUTAR SESIÓN 1',now_start:'Iniciando la sesión…',now_upload:'Subiendo y montando {file}',
+  now_memory:'Consultando la memoria: {path}',now_docs:'Leyendo documento: {path}',now_update:'Actualizando la memoria: {path}',
+  now_answer:'Redactando la respuesta…',now_done:'Terminado',think:'· el agente está pensando'}
 };
 let LANG=(()=>{try{const l=localStorage.getItem('lang');return I18N[l]?l:'en'}catch(e){return 'en'}})();
 const t=(k,p={})=>(I18N[LANG][k]??I18N.en[k]??k).replace(/\{(\w+)\}/g,(m,x)=>p[x]??m);
@@ -214,7 +282,7 @@ const t=(k,p={})=>(I18N[LANG][k]??I18N.en[k]??k).replace(/\{(\w+)\}/g,(m,x)=>p[x
 function setT(el,k,p){el=typeof el==='string'?$(el):el;el.dataset.i18n=k;el.dataset.p=JSON.stringify(p||{});el.textContent=t(k,p)}
 const fileKey=n=>n===1?'files_one':'files_many';
 function applyLang(){
-  document.documentElement.lang=LANG;document.title=t('title');
+  document.documentElement.lang=LANG;document.title=t('title');document.body.classList.toggle('en',LANG==='en');
   document.querySelectorAll('[data-i18n]').forEach(el=>{let p={};try{p=JSON.parse(el.dataset.p||'{}')}catch(e){}el.textContent=t(el.dataset.i18n,p)});
   document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===LANG)));
 }
@@ -230,7 +298,7 @@ async function setLang(l){
 document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
 
 /* ---------------- state ---------------- */
-const S={models:{},runs:[],live:null,files:[],snaps:{0:[]},answers:{1:'',2:''},running:false,done:new Set(),pulse:null,stage:0};
+const S={shown:{1:'',2:''},phase:{seen:new Set(),cur:null},t0:null,lastEv:0,stick:true,uploads:[],models:{},runs:[],live:null,files:[],snaps:{0:[]},answers:{1:'',2:''},running:false,done:new Set(),pulse:null,stage:0};
 const base=p=>p.split('/').pop().replace('.md','');
 
 /* ---------------- memory graph ---------------- */
@@ -262,7 +330,8 @@ const q=[];let busy=false;
 function line(kind,tag,txt,code,p){q.push({kind,tag,txt,code,p});if(!busy)drain()}
 async function drain(){busy=true;
   while(q.length){const {kind,tag,txt:raw,code,p}=q.shift();const txt=code?t(code,p):raw;
-    const d=document.createElement('div');d.className='l '+kind;
+    document.querySelectorAll('#term .l.latest').forEach(x=>x.classList.remove('latest'));
+    const d=document.createElement('div');d.className='l '+kind+(S.running?' latest':'');
     d.innerHTML=`<span class="tag">[${esc(tag)}]</span>`;const sp=document.createElement('span');d.appendChild(sp);
     $('#term').appendChild(d);
     const step=q.length>6?0:4;
@@ -277,7 +346,8 @@ function showAns(n){const el=$('#a'+n);
   else setT(el,'ph')}
 function clearAns(n){const el=$('#a'+n);el.removeAttribute('data-i18n');el.textContent=''}
 function words(t){return new Set((t.toLowerCase().match(/[\p{L}\p{N}_#@.-]{4,}/gu)||[]))}
-function diffRender(){
+function diffRender(){revealing.then(diffNow)}
+function diffNow(){
   const w1=words(S.answers[1]),w2=words(S.answers[2]);
   const mark=(t,other,tag)=>esc(t).replace(/[\p{L}\p{N}_#@.-]{4,}/gu,w=>other.has(w.toLowerCase())?w:`<${tag}>${w}</${tag}>`)
     .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
@@ -285,6 +355,114 @@ function diffRender(){
   $('#a2').innerHTML=mark(S.answers[2],w1,'ins');
   setT('#diffState','diff_done');
 }
+
+/* ---------------- live progress strip ---------------- */
+const PHASES = ['upload', 'memory', 'docs', 'update', 'answer'];
+const baseName = p => String(p || '').split('/').pop();
+function renderFlow() {
+  document.querySelectorAll('#flow .step').forEach(el => {
+    const ph = el.dataset.ph, seen = S.phase.seen.has(ph);
+    el.classList.toggle('active', S.running && seen && S.phase.cur === ph);
+    el.classList.toggle('done', seen && !(S.running && S.phase.cur === ph));
+  });
+  $('#flow').classList.toggle('run', S.running);
+}
+function setNow(key, p) { setT('#now', key, p); }
+function mark(ph, key, p) { S.phase.cur = ph; S.phase.seen.add(ph); setNow(key, p); renderFlow(); }
+function noteActivity(ev) {
+  S.lastEv = Date.now();
+  $('#think').hidden = true;
+  if (ev.type === 'log' && ev.code === 'attach') mark('upload', 'now_upload', {file: ev.file});
+  else if (ev.type === 'log' && ev.tag === 'read' && /\/mnt\/session\/uploads/.test(ev.text || '')) mark('docs', 'now_docs', {path: baseName(ev.text)});
+  else if (ev.type === 'mem_op') {
+    if (['write', 'edit', 'str_replace'].includes(ev.op)) mark('update', 'now_update', {path: baseName(ev.path)});
+    else mark('memory', 'now_memory', {path: ev.path.length > 50 ? '/mnt/memory' : baseName(ev.path)});
+  } else if (ev.type === 'answer') mark('answer', 'now_answer');
+}
+const fmtT = ms => { const s = Math.floor(ms / 1000); return '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+let timer = null;
+function startFlow() {
+  S.t0 = Date.now(); S.lastEv = Date.now(); S.phase = {seen: new Set(), cur: null};
+  setNow('now_start'); renderFlow();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    if (!S.running) return;
+    $('#elapsed').textContent = fmtT(Date.now() - S.t0);
+    $('#think').hidden = !(Date.now() - S.lastEv > 3000);   // silent for 3 s+ => the model is thinking
+  }, 500);
+}
+function finishFlow() {
+  clearInterval(timer);
+  $('#think').hidden = true;
+  if (S.t0) $('#elapsed').textContent = fmtT(Date.now() - S.t0);
+  PHASES.forEach(ph => S.phase.seen.add(ph));
+  S.phase.cur = null;
+  setNow('now_done'); renderFlow();
+}
+
+/* ---------------- answers: typed out, and the panel follows them ---------------- */
+let revealing = Promise.resolve();
+const anaBody = () => $('#question').parentElement;
+['wheel', 'touchmove'].forEach(e => anaBody().addEventListener(e, () => { S.stick = false; }, {passive: true}));
+function follow(el) {
+  if (!S.stick) return;
+  const b = anaBody(), r = el.getBoundingClientRect(), br = b.getBoundingClientRect();
+  if (r.bottom > br.bottom - 8) b.scrollTop += r.bottom - br.bottom + 16;
+}
+function queueAnswer(ev) {
+  const instant = (Date.now() / 1000 - ev.t) > 3;           // replayed after a reload: no animation
+  const chunk = (S.answers[ev.n] ? '\n\n' : '') + ev.text;
+  S.answers[ev.n] = (S.answers[ev.n] || '') + chunk;
+  revealing = revealing.then(() => reveal(ev.n, chunk, instant));
+}
+async function reveal(n, chunk, instant) {
+  const el = $('#a' + n), box = el.closest('.ans');
+  el.removeAttribute('data-i18n');
+  box.classList.add('writing');
+  const step = instant ? chunk.length : Math.max(4, Math.ceil(chunk.length / 250));
+  for (let i = 0; i < chunk.length; i += step) {
+    S.shown[n] += chunk.slice(i, i + step);
+    el.innerHTML = md(S.shown[n]) + '<span class="cur"></span>';
+    follow(el);
+    if (!instant) await sleep(12);
+  }
+  el.innerHTML = md(S.shown[n]);
+  box.classList.remove('writing');
+  follow(el);
+}
+
+/* ---------------- uploads (Files API) ---------------- */
+const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+function renderUploads() {
+  $('#upList').innerHTML = S.uploads.map(u => `<div class="f">
+    <input type="checkbox" data-att="${u.id}" ${u.attach ? 'checked' : ''}>
+    <span class="n" title="${esc(u.name)}">${esc(u.name)}</span>
+    <span class="m">${fmtB(u.size)}${u.used_in.length ? ' · <span data-i18n="used_in" data-p=\'{"s":"' + u.used_in.map(n => 'S' + n).join(',') + '"}\'>' + t('used_in', {s: u.used_in.map(n => 'S' + n).join(',')}) + '</span>' : ''}</span>
+    <button class="x" data-del="${u.id}" title="${esc(t('up_delete'))}">✕</button></div>`).join('');
+}
+$('#upList').onclick = async e => {
+  const del = e.target.closest('[data-del]');
+  if (del) { await fetch('/api/upload/' + del.dataset.del, {method: 'DELETE'}); }
+};
+$('#upList').onchange = async e => {
+  const id = e.target.dataset.att;
+  if (id) await fetch('/api/upload/' + id + '/attach?on=' + e.target.checked, {method: 'POST'});
+};
+async function uploadFiles(files) {
+  for (const f of files) {
+    line('tool', 'files', null, 'uploading', {name: f.name});
+    const r = await fetch('/api/upload?name=' + encodeURIComponent(f.name), {method: 'POST', body: f});
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      line('err', 'ERR', null, 'up_fail', {msg: e.detail || r.statusText});
+    }
+  }
+}
+const drop = $('#drop');
+$('#fileIn').onchange = e => { uploadFiles([...e.target.files]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => uploadFiles([...e.dataTransfer.files]));
 
 /* ---------------- model selector + cost box ---------------- */
 const fmtN = n => (n || 0).toLocaleString(LANG === 'es' ? 'es-ES' : 'en-US');
@@ -338,11 +516,13 @@ $('#tl').oninput=e=>{const v=+e.target.value;S.stage=v;render(S.snaps[v]||[]);
 
 /* ---------------- SSE ---------------- */
 function onEvent(ev){
+  noteActivity(ev);
   switch(ev.type){
     case 'session':
       if(ev.phase==='start'){
         S.running=true;setT('#pSession','session_n',{n:ev.n});$('#pSession').classList.add('on');
-        S.answers[ev.n]='';clearAns(ev.n);setT('#s'+ev.n+'m','processing');
+        S.answers[ev.n]='';S.shown[ev.n]='';clearAns(ev.n);setT('#s'+ev.n+'m','processing');
+        S.stick=true;$('#a'+ev.n).closest('.ans').scrollIntoView({behavior:'smooth',block:'nearest'});startFlow();
         line('sys','SYS',null,'mem_before',{n:ev.memory_before});
       }else{
         S.running=false;S.done.add(ev.n);
@@ -350,7 +530,7 @@ function onEvent(ev){
         S.snaps[ev.n]=S.files;$('#tl').disabled=false;$('#tl').max=2;
         if(ev.n===1){$('#tl').value=1;S.stage=1;setT('#tlLabel','tl1');setT('#diffState','diff_s1')}
         else{$('#tl').value=2;S.stage=2;setT('#tlLabel','tl2');diffRender()}
-        line('sys','SYS',null,'session_end',{n:ev.n});
+        line('sys','SYS',null,'session_end',{n:ev.n});finishFlow();
       }
       setButtons();break;
     case 'log': line(ev.kind,ev.tag||ev.kind.toUpperCase(),ev.text,ev.code,ev);break;
@@ -362,10 +542,11 @@ function onEvent(ev){
       beep(180,.25);setTimeout(()=>beep(180,.25),350);setTimeout(()=>beep(180,.25),700);
       line('err','!!!',null,'alarm_term',{path:ev.path});
       setTimeout(()=>$('#alarm').classList.remove('on'),2200);break;
-    case 'answer': S.answers[ev.n]=(S.answers[ev.n]?S.answers[ev.n]+'\n\n':'')+ev.text;showAns(ev.n);break;
+    case 'answer': queueAnswer(ev);break;
     case 'memory': S.files=ev.files;if(S.stage===(S.done.size?Math.max(...S.done):0)||S.running){render(S.files,S.pulse)}break;
     case 'usage_tick': S.live={n:ev.n,model:ev.model,input:ev.input,output:ev.output,cache_read:ev.cache_read,cache_write_5m:ev.cache_write_5m,cache_write_1h:ev.cache_write_1h,cost:ev.cost};renderCost();break;
-    case 'usage': S.live=null;S.runs.push(ev);renderCost();break;
+    case 'usage': S.live=null;S.runs=S.runs.filter(r=>r.id!==ev.id).concat(ev).sort((a,b)=>a.id-b.id);renderCost();break;   // keyed by id: replayed events must not double-count
+    case 'uploads': S.uploads=ev.uploads;renderUploads();break;
     case 'error': line('err','ERR',ev.text);S.running=false;setButtons();break;
   }
 }
@@ -387,6 +568,7 @@ setInterval(syncState,3000);
   applyLang();
   const st=await (await fetch('/api/state')).json();
   $('#question').textContent='> '+st.question;
+  S.uploads=st.uploads||[];renderUploads();
   fillModels(st.models,st.default_model);S.runs=st.runs||[];renderCost();
   S.files=st.memory_now;S.running=st.running;st.done.forEach(n=>S.done.add(n));
   for(const n of [1,2]) if(st.answers[n]){S.answers[n]=st.answers[n];showAns(n)}

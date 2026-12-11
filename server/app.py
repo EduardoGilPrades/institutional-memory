@@ -11,6 +11,8 @@ and streams what happens to the browser over Server-Sent Events.
 import asyncio
 import hashlib
 import json
+import mimetypes
+import re
 import sys
 import threading
 import time
@@ -18,7 +20,7 @@ from pathlib import Path
 
 from anthropic import Anthropic
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,6 +109,11 @@ run_lock = threading.Lock()
 run_state = {"running": False, "done": set()}   # which sessions completed
 snapshots: dict[int, list[dict]] = {0: []}      # T0 empty, T1 after S1, T2 after S2
 answers: dict[int, str] = {}
+uploads: list[dict] = []                        # extra documents the user uploaded (Files API)
+ALLOWED_EXT = {".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".pdf"}
+MAX_BYTES = 5 * 1024 * 1024
+MAX_UPLOADS = 10
+FILE_TTL = 24 * 3600                            # uploaded files expire on their own after 24 h
 runs: list[dict] = []                           # one entry per finished execution (tokens + cost)
 
 
@@ -140,7 +147,12 @@ def mark(files: list[dict], baseline: dict[str, str]) -> list[dict]:
 
 
 # ------------------------------------------------------------ session runner --
-def build_message(n: int, context: str) -> str:
+def build_message(n: int, mounted: list[str]) -> str:
+    context = (
+        "The documents are mounted as files in your container. Read every one of "
+        "them with your file tools before answering:\n"
+        + "\n".join(f"- {m}" for m in mounted)
+    )
     if n == 1:
         return (
             "I'm including our onboarding and policy documents below. Please:\n"
@@ -190,14 +202,35 @@ def run_session(n: int, model: str) -> None:
         bus.emit("log", kind="sys", code="session_info", n=n, agent=agent_id[:14], store=store_id[:18])
         bus.emit("memory", files=[{k: v for k, v in f.items() if k != "content"} for f in mark(before, baseline)])
 
-        for p in sorted(DOCS[n].glob("*.md")):
-            bus.emit("log", kind="tool", tag="files", code="attach", file=p.name)
+        # Documents go through the Files API and are mounted into the session container.
+        file_res: list[dict] = []
+        mounted: list[str] = []
+        used_names: set[str] = set()
+
+        def mount(file_id: str, name: str) -> None:
+            base, dot, ext = name.rpartition(".")
+            unique, i = name, 2
+            while unique in used_names:
+                unique = f"{base or name}-{i}{dot}{ext}" if dot else f"{name}-{i}"
+                i += 1
+            used_names.add(unique)
+            path = f"/mnt/session/uploads/{unique}"
+            file_res.append({"type": "file", "file_id": file_id, "mount_path": path})
+            mounted.append(path)
+            bus.emit("log", kind="tool", tag="files", code="attach", file=unique)
+
+        for doc in sorted(DOCS[n].glob("*.md")):
+            meta = client.files.upload(file=(doc.name, doc.read_bytes(), "text/markdown"), expires_in_seconds=FILE_TTL)
+            mount(meta.id, doc.name)
+        attached = [u for u in uploads if u["attach"]]
+        for u in attached:
+            mount(u["id"], u["name"])
 
         session = client.beta.sessions.create(
             agent=agent_id,
             environment_id=env_id,
             title=f"Live demo — session {n}",
-            resources=[{
+            resources=[*file_res, {
                 "type": "memory_store",
                 "memory_store_id": store_id,
                 "access": "read_write",
@@ -208,7 +241,12 @@ def run_session(n: int, model: str) -> None:
                 ),
             }],
         )
-        message = build_message(n, load_docs_as_context(DOCS[n]))
+        for u in attached:  # one-shot by default: re-tick a file to attach it to a later session again
+            u["used_in"].append(n)
+            u["attach"] = False
+        if attached:
+            bus.emit("uploads", uploads=uploads)
+        message = build_message(n, mounted)
 
         stop = threading.Event()
         threading.Thread(target=poll_memory, args=(stop, baseline), daemon=True).start()
@@ -280,7 +318,7 @@ def run_session(n: int, model: str) -> None:
                 active = su.active_seconds
         except Exception:
             pass
-        run_rec = {"n": n, "model": model, **final_u, "cost": cost_usd(model, final_u),
+        run_rec = {"id": len(runs) + 1, "n": n, "model": model, **final_u, "cost": cost_usd(model, final_u),
                    "list_cost": list_cost, "active_seconds": active}
         runs.append(run_rec)
         bus.emit("usage", **run_rec)
@@ -307,6 +345,7 @@ def state():
         "question": TEST_QUESTION,
         "memory_now": now,
         "runs": runs,
+        "uploads": uploads,
         "models": MODELS,
         "default_model": DEFAULT_MODEL,
         "running": run_state["running"],
@@ -341,6 +380,59 @@ def run(n: int, model: str | None = None):
     return {"started": n}
 
 
+def _safe_name(name: str) -> str:
+    name = re.sub(r"[^\w.\- ]", "_", Path(name).name).strip() or "file"
+    return name[:120]
+
+
+@app.post("/api/upload")
+async def upload(request: Request, name: str):
+    """Raw-body upload (no multipart dependency): POST /api/upload?name=notes.md"""
+    name = _safe_name(name)
+    if Path(name).suffix.lower() not in ALLOWED_EXT:
+        raise HTTPException(415, f"File type not allowed. Allowed: {', '.join(sorted(ALLOWED_EXT))}")
+    if len(uploads) >= MAX_UPLOADS:
+        raise HTTPException(409, f"At most {MAX_UPLOADS} uploaded files")
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Empty file")
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"File too large (max {MAX_BYTES // 1024 // 1024} MB)")
+    mime = mimetypes.guess_type(name)[0] or "text/plain"
+    meta = await asyncio.to_thread(
+        lambda: client.files.upload(file=(name, data, mime), expires_in_seconds=FILE_TTL)
+    )
+    rec = {"id": meta.id, "name": name, "size": len(data), "attach": True, "used_in": []}
+    uploads.append(rec)
+    bus.emit("uploads", uploads=uploads)
+    return rec
+
+
+@app.post("/api/upload/{file_id}/attach")
+def upload_attach(file_id: str, on: bool = True):
+    for u in uploads:
+        if u["id"] == file_id:
+            u["attach"] = on
+            bus.emit("uploads", uploads=uploads)
+            return u
+    raise HTTPException(404, "not found")
+
+
+@app.delete("/api/upload/{file_id}")
+def upload_delete(file_id: str):
+    """Removes a file the user uploaded through this UI (from the list and from the Files API)."""
+    for u in uploads:
+        if u["id"] == file_id:
+            uploads.remove(u)
+            try:
+                client.files.delete(file_id)
+            except Exception:
+                pass  # already expired/removed: the list is what matters
+            bus.emit("uploads", uploads=uploads)
+            return {"deleted": file_id}
+    raise HTTPException(404, "not found")
+
+
 @app.post("/api/reset")
 def reset():
     """Fresh memory store (the old one is left intact in the Console) + clean UI state."""
@@ -354,6 +446,7 @@ def reset():
     bus.reset()
     answers.clear()
     runs.clear()
+    uploads.clear()
     snapshots.clear()
     snapshots[0] = []
     run_state["done"].clear()
