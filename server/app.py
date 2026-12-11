@@ -57,12 +57,23 @@ DEFAULT_MODEL = next(k for k, v in MODELS.items() if v.get("default"))
 AGENT_IDS_FILE = ROOT / ".agent_ids.json"
 
 
+def _sync_prompt(agent_id: str) -> str:
+    """Keep an existing agent's system prompt equal to create_agent.SYSTEM_PROMPT
+    (e.g. after the memory layout changed). Updates the agent only when it differs."""
+    ag = client.beta.agents.retrieve(agent_id)
+    if (ag.system or "") != SYSTEM_PROMPT:
+        client.beta.agents.update(agent_id, system=SYSTEM_PROMPT, version=ag.version)
+    return agent_id
+
+
 def agent_for(model: str) -> str:
     """The default model reuses the agent create_agent.py made; others are created
     on first use (one agent per model, same system prompt/tools) and cached on disk."""
     if model == DEFAULT_MODEL:
-        return _id(".agent_id")
+        return _sync_prompt(_id(".agent_id"))
     cache = json.loads(AGENT_IDS_FILE.read_text()) if AGENT_IDS_FILE.exists() else {}
+    if model in cache:
+        return _sync_prompt(cache[model])
     if model not in cache:
         agent = client.beta.agents.create(
             name=f"Institutional Memory Agent ({model})",
@@ -439,7 +450,7 @@ def reset():
     if run_state["running"]:
         raise HTTPException(409, "A session is running")
     store = client.beta.memory_stores.create(
-        name="Institutional Memory (live demo)",
+        name="Institutional Memory",  # same name as create_agent.py => same mount directory
         description="Persistent memory for the live demo. Newer entries supersede older ones.",
     )
     (ROOT / ".memory_store_id").write_text(store.id)
